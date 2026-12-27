@@ -106,12 +106,31 @@ def clear_terminal() -> None:
     sys.stdout.flush()
 
 
+def _detect_banner_color() -> str:
+    """Deep black for white/light terminals, white for dark terminals,
+    or default terminal foreground when polarity isn't advertised."""
+    if not COLOR:
+        return ""
+    override = os.environ.get("MYANIME_THEME", "").strip().lower()
+    if override == "light":
+        return "\033[38;5;16m"
+    if override == "dark":
+        return "\033[97m"
+    colorfgbg = os.environ.get("COLORFGBG", "")
+    if colorfgbg:
+        bg = colorfgbg.split(";")[-1].strip()
+        if bg.isdigit():
+            return "\033[38;5;16m" if int(bg) in (7, 15) else "\033[97m"
+    return "\033[39m"
+
+
 def print_banner() -> None:
     """Clear terminal and print the classic MYANIME logo flush top-left."""
     clear_terminal()
+    bw = _detect_banner_color()
     for line in LOGO:
-        print(f"{CYAN}{line}{RESET}")
-    print(f"{GOLD}{TAGLINE}{RESET}")
+        print(f"{bw}{line}{RESET}")
+    print(f"{BOLD}{bw}{TAGLINE}{RESET}" if COLOR else TAGLINE)
     print()
 
 

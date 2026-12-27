@@ -67,8 +67,23 @@
     if ($UseColor) {
         $N = "${esc}[0m"; $B = "${esc}[1m"; $R = "${esc}[38;5;203m"; $G = "${esc}[38;5;78m"
         $Y = "${esc}[38;5;220m"; $C = "${esc}[38;5;81m"; $W = "${esc}[97m"; $GRAY = "${esc}[38;5;244m"
+        $BW = "${esc}[39m"
+        if ($env:MYANIME_THEME -ieq 'light') {
+            $BW = "${esc}[38;5;16m"
+        } elseif ($env:MYANIME_THEME -ieq 'dark') {
+            $BW = "${esc}[97m"
+        } else {
+            try {
+                $bgName = [string]$Host.UI.RawUI.BackgroundColor
+                if ($bgName -match '^(White|Gray|Yellow|Cyan)$') {
+                    $BW = "${esc}[38;5;16m"
+                } elseif ($bgName -match '^(Black|Dark)') {
+                    $BW = "${esc}[97m"
+                }
+            } catch { }
+        }
     } else {
-        $N = ''; $B = ''; $R = ''; $G = ''; $Y = ''; $C = ''; $W = ''; $GRAY = ''
+        $N = ''; $B = ''; $R = ''; $G = ''; $Y = ''; $C = ''; $W = ''; $GRAY = ''; $BW = ''
     }
 
     # MYANIME logo: '#' = full block, a..f = box-drawing pieces
@@ -121,9 +136,9 @@
         } catch { try { Clear-Host } catch { } }
         $boxW = [Math]::Min(60, (Get-Cols))
         Write-Host ''
-        foreach ($l in $LogoEnc) { Write-Host ($C + (Expand-Logo $l) + $N) }
+        foreach ($l in $LogoEnc) { Write-Host ($BW + (Expand-Logo $l) + $N) }
         Write-Host ''
-        Write-Centered 'Never Forget Your Favorite Anime..!' $boxW ($Y + $B)
+        Write-Centered 'Never Forget Your Favorite Anime..!' $boxW ($BW + $B)
         Write-Centered ("$BOLT SarkVibez / XAUUSD  $BULLET  Windows Installer") $boxW $GRAY
         Show-Rule $boxW $GRAY
         Write-Host ''

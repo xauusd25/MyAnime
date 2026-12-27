@@ -42,8 +42,22 @@ if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
     N=$'\033[0m'; B=$'\033[1m'; D=$'\033[2m'
     R=$'\033[38;5;203m'; G=$'\033[38;5;78m'; Y=$'\033[38;5;220m'
     C=$'\033[38;5;81m'; W=$'\033[97m'; GRAY=$'\033[38;5;244m'
+    BW=$'\033[39m'
+    case "${MYANIME_THEME:-}" in
+        light|LIGHT) BW=$'\033[38;5;16m' ;;
+        dark|DARK)   BW=$'\033[97m' ;;
+        *)
+            if [ -n "${COLORFGBG:-}" ]; then
+                _bg="${COLORFGBG##*;}"
+                case "$_bg" in
+                    7|15) BW=$'\033[38;5;16m' ;;
+                    [0-9]*) BW=$'\033[97m' ;;
+                esac
+            fi
+            ;;
+    esac
 else
-    N=""; B=""; D=""; R=""; G=""; Y=""; C=""; W=""; GRAY=""
+    N=""; B=""; D=""; R=""; G=""; Y=""; C=""; W=""; GRAY=""; BW=""
 fi
 
 LOGO=(
@@ -106,10 +120,10 @@ print_header() {
     fi
     echo
     for line in "${LOGO[@]}"; do
-        printf '%s%s%s\n' "$C" "$line" "$N"
+        printf '%s%s%s\n' "$BW" "$line" "$N"
     done
     echo
-    center_text "$SUBTITLE" "$box_w" "${Y}${B}"
+    center_text "$SUBTITLE" "$box_w" "${BW}${B}"
     center_text "$XAUUSD_BADGE" "$box_w" "${GRAY}"
     rule "$box_w" "$GRAY"
     echo

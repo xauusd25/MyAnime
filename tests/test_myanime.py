@@ -346,6 +346,22 @@ class MyAnimeCLITests(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertIn("Unknown argument", err)
 
+    def test_banner_color_adapts_bw(self) -> None:
+        with mock.patch.object(cli, "COLOR", False):
+            self.assertEqual(cli._detect_banner_color(), "")
+
+        with mock.patch.object(cli, "COLOR", True):
+            with mock.patch.dict("os.environ", {"COLORFGBG": "0;15"}, clear=True):
+                self.assertEqual(cli._detect_banner_color(), "\033[38;5;16m")
+            with mock.patch.dict("os.environ", {"COLORFGBG": "15;0"}, clear=True):
+                self.assertEqual(cli._detect_banner_color(), "\033[97m")
+            with mock.patch.dict("os.environ", {}, clear=True):
+                self.assertEqual(cli._detect_banner_color(), "\033[39m")
+            with mock.patch.dict("os.environ", {"MYANIME_THEME": "light"}, clear=True):
+                self.assertEqual(cli._detect_banner_color(), "\033[38;5;16m")
+            with mock.patch.dict("os.environ", {"MYANIME_THEME": "dark"}, clear=True):
+                self.assertEqual(cli._detect_banner_color(), "\033[97m")
+
     def test_interactive_flow_end_to_end(self) -> None:
         inputs = iter([
             "3", "Sonic 3", "M", "",                      # 3: Add movie to Future
