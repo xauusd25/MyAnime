@@ -10,6 +10,9 @@ from pathlib import Path
 from typing import Any, Optional
 
 DATA_FILENAME = "myanime_data.json"
+EXPORT_FILENAME = "MyAnime_Data_Export.json"
+TEMP_VIEW_FILENAME = "tmp_data_myanime.json"
+TERMUX_HOME = Path("/data/data/com.termux/files/home")
 DATA_VERSION = 1
 MAX_WATCHING = 10
 
@@ -27,6 +30,29 @@ class MyAnimeError(Exception):
 def get_data_path() -> Path:
     """Return the path to myanime_data.json in the user's home directory."""
     return Path.home() / DATA_FILENAME
+
+
+def get_temp_view_path() -> Path:
+    """Return the path to the temporary data view file."""
+    return Path.home() / TEMP_VIEW_FILENAME
+
+
+def is_termux() -> bool:
+    """Return True when running inside Termux on Android."""
+    prefix = os.environ.get("PREFIX", "")
+    return "com.termux" in prefix or TERMUX_HOME.is_dir()
+
+
+def get_export_path() -> Path:
+    """Return the export file path for the current platform."""
+    if is_termux():
+        downloads_dir = TERMUX_HOME / "storage" / "downloads"
+        if not downloads_dir.is_dir():
+            raise MyAnimeError(
+                'Please Set The Termux Storage Up by "termux-setup-storage"'
+            )
+        return downloads_dir / EXPORT_FILENAME
+    return Path.home() / "Downloads" / EXPORT_FILENAME
 
 
 def default_data() -> dict[str, Any]:
@@ -320,6 +346,45 @@ def add_future_anime(
     return entry
 
 
+def add_watched_anime(
+    name: str,
+    raw_type: str,
+    total_seasons: Optional[int] = None,
+    path: Optional[Path] = None,
+) -> dict[str, Any]:
+    clean_name = " ".join(name.strip().split())
+    if not clean_name:
+        raise MyAnimeError("Anime name cannot be empty.")
+
+    anime_type = normalize_anime_type(raw_type)
+    if anime_type == TYPE_SERIES:
+        if total_seasons is None:
+            raise MyAnimeError("Total seasons is required for Web Series.")
+        if total_seasons < 1:
+            raise MyAnimeError("Total seasons must be a positive number.")
+        seasons = list(range(1, total_seasons + 1))
+    else:
+        seasons = []
+
+    data = load_data(path)
+    existing = _find_by_name_and_type(data["watched"], clean_name, anime_type)
+    if existing is not None:
+        code = existing["code"]
+        raise MyAnimeError(
+            f"'{existing['name']}' is already in your Watched List as {code}."
+        )
+
+    entry = {
+        "code": _allocate_watched_code(data),
+        "name": clean_name,
+        "type": anime_type,
+        "seasons": seasons,
+    }
+    data["watched"].append(entry)
+    save_data(data, path)
+    return entry
+
+
 def add_existing_season(
     raw_code: str,
     season_number: int,
@@ -510,3 +575,52 @@ def stop_watching_movie(
         )
     save_data(data, path)
     return result
+
+
+def resolve_user_path(raw_path: str) -> Path:
+    cleaned = raw_path.strip()
+    if len(cleaned) >= 2 and cleaned[0] == cleaned[-1] and cleaned[0] in ('"', "'"):
+        cleaned = cleaned[1:-1].strip()
+    return Path(cleaned).expanduser()
+
+
+def load_valid_external_data(raw_path: str) -> dict[str, Any]:
+    if not raw_path.strip():
+        raise MyAnimeError("Plz Select An Valid Data File")
+    src = resolve_user_path(raw_path)
+    if not src.is_file() or src.suffix.lower() != ".json":
+        raise MyAnimeError("Plz Select An Valid Data File")
+    try:
+        raw = json.loads(src.read_text(encoding="utf-8"))
+        return _ensure_schema(raw)
+    except (OSError, json.JSONDecodeError, MyAnimeError) as exc:
+        raise MyAnimeError("Plz Select An Valid Data File") from exc
+
+
+def export_data(
+    dest_path: Optional[Path] = None, source_path: Optional[Path] = None
+) -> Path:
+    target = dest_path or get_export_path()
+    data = load_data(source_path)
+    return save_data(data, target)
+
+
+def import_data(
+    imported_data: dict[str, Any], target_path: Optional[Path] = None
+) -> Path:
+    return save_data(imported_data, target_path)
+
+
+def create_temp_view_file(
+    imported_data: dict[str, Any], temp_path: Optional[Path] = None
+) -> Path:
+    target = temp_path or get_temp_view_path()
+    return save_data(imported_data, target)
+
+
+def delete_all_data(path: Optional[Path] = None) -> bool:
+    target = path or get_data_path()
+    if target.exists():
+        target.unlink()
+        return True
+    return False

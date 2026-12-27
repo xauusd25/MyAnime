@@ -59,14 +59,15 @@ myanime
 The screen clears, displays the classic `MYANIME` logo with `Never Forget Your Favorite Anime..!`, and opens the main menu:
 
 ```text
-1. Add an Anime to Future List
-2. Add an Existing Anime's new Season to Future List
-3. Start watching an Anime
-4. Currently Watching
-5. Future Anime List
+1. Start watching an Anime
+2. Future Anime List
+3. Add an Anime to Future List
+4. Add an Existing Anime's new Season to Future List
+5. Currently Watching
 6. Watched Anime List
-7. Show Favorite Characters
-8. More
+7. Add an Anime to Watched List
+8. Show Favorite Characters
+9. More
 ```
 
 ### CLI Commands
@@ -128,7 +129,7 @@ W0002. Sonic 3 [Movie]
 W0003. Tower Of God [Web Series] [S01]
 ```
 
-Favorite Characters (menu option `7`):
+Favorite Characters (menu option `8`):
 
 ```text
 0001. Satoru Gojo From Jujutsu Kaisen
@@ -137,11 +138,18 @@ Favorite Characters (menu option `7`):
 
 ---
 
-## How Option 4 Works (Currently Watching)
+## How Option 5 Works (Currently Watching)
 
 - **1. View Watching List** — shows active anime numbered `0-9`.
 - **2. Finished Watching an Anime** — moves the anime to Watched List and prompts for favorite characters (comma-separated, or `n` to skip).
 - **3. End Watching in the middle of an Anime** — asks how far you watched (`How far did you watched?[Season No.]:`), saves the watched seasons to Watched List, and keeps any remaining seasons in your Future List.
+
+## How Option 9 Works (More)
+
+- **1. Export your DATA** — saves `MyAnime_Data_Export.json` to `~/Downloads/` (on Termux, checks `termux-setup-storage` and saves to `/data/data/com.termux/files/home/storage/downloads/MyAnime_Data_Export.json`).
+- **2. Import your DATA** — imports any valid `.json` file (asks before replacing an existing `myanime_data.json`).
+- **3. View Data file** — opens any valid `.json` file in temporary view mode (`~/tmp_data_myanime.json`) and deletes the temporary file automatically when you exit.
+- **4. Delete All DATA..!** — double-confirmation flow (`Y/N`, then `yes/n`) to wipe all saved data.
 
 ---
 

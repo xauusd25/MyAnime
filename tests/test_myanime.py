@@ -179,6 +179,68 @@ class MyAnimeStorageTests(unittest.TestCase):
             storage.load_data()
         self.assertIn("invalid JSON", str(ctx.exception))
 
+    def test_add_watched_anime_and_duplicate_check(self) -> None:
+        m = storage.add_watched_anime("Sonic 3", "M")
+        s = storage.add_watched_anime("One Piece", "W", 2)
+        self.assertEqual(storage.format_anime_line(m, prefix=f"{m['code']}. "), "W0001. Sonic 3 [Movie]")
+        self.assertEqual(
+            storage.format_anime_line(s, prefix=f"{s['code']}. "),
+            "W0002. One Piece [Web Series] [S01-S02]",
+        )
+        with self.assertRaises(storage.MyAnimeError) as ctx:
+            storage.add_watched_anime("sonic 3", "M")
+        self.assertIn("W0001", str(ctx.exception))
+
+    def test_export_desktop_and_termux_paths(self) -> None:
+        storage.add_future_anime("Bleach", "W", 3)
+
+        # Desktop export
+        with mock.patch("myanime.storage.is_termux", return_value=False):
+            exported = storage.export_data()
+        self.assertEqual(exported, Path(self._tmp.name) / "Downloads" / "MyAnime_Data_Export.json")
+        self.assertTrue(exported.exists())
+
+        # Termux without storage setup
+        fake_termux = Path(self._tmp.name) / "termux_home"
+        fake_termux.mkdir()
+        with mock.patch("myanime.storage.is_termux", return_value=True), mock.patch(
+            "myanime.storage.TERMUX_HOME", fake_termux
+        ):
+            with self.assertRaises(storage.MyAnimeError) as ctx:
+                storage.get_export_path()
+            self.assertEqual(
+                str(ctx.exception),
+                'Please Set The Termux Storage Up by "termux-setup-storage"',
+            )
+
+            # Termux with storage setup
+            dl = fake_termux / "storage" / "downloads"
+            dl.mkdir(parents=True)
+            exported_t = storage.export_data()
+            self.assertEqual(exported_t, dl / "MyAnime_Data_Export.json")
+            self.assertTrue(exported_t.exists())
+
+    def test_validate_external_data(self) -> None:
+        bad_ext = Path(self._tmp.name) / "notes.txt"
+        bad_ext.write_text("{}", encoding="utf-8")
+        with self.assertRaises(storage.MyAnimeError) as ctx:
+            storage.load_valid_external_data(str(bad_ext))
+        self.assertEqual(str(ctx.exception), "Plz Select An Valid Data File")
+
+        bad_json = Path(self._tmp.name) / "bad.json"
+        bad_json.write_text("{nope", encoding="utf-8")
+        with self.assertRaises(storage.MyAnimeError) as ctx:
+            storage.load_valid_external_data(str(bad_json))
+        self.assertEqual(str(ctx.exception), "Plz Select An Valid Data File")
+
+        good_json = Path(self._tmp.name) / "good.json"
+        good_json.write_text(
+            json.dumps({"future": [{"code": "F0005", "name": "Naruto", "type": "Web Series", "seasons": [1]}]}),
+            encoding="utf-8",
+        )
+        parsed = storage.load_valid_external_data(f'"{good_json}"')
+        self.assertEqual(parsed["future"][0]["code"], "F0001")
+
 
 class MyAnimeCLITests(unittest.TestCase):
     def setUp(self) -> None:
@@ -248,17 +310,17 @@ class MyAnimeCLITests(unittest.TestCase):
 
     def test_interactive_flow_end_to_end(self) -> None:
         inputs = iter([
-            "1", "Sonic 3", "M", "",                 # Add movie
-            "1", "Classroom Of The Elite", "W", "3", "",  # Add series
-            "3", "F0002", "",                        # Start watching COTE
-            "4", "1", "",                            # View watching list
-            "4", "2", "0", "Kiyotaka, Suzune", "",   # Finish watching + favorite chars
-            "2", "W0001", "4", "",                   # Add S04 from watched
-            "5", "",                                 # Show future list
-            "6", "",                                 # Show watched list
-            "7", "",                                 # Show favorite chars
-            "8", "",                                 # More -> Coming Soon...
-            "q",                                     # Exit
+            "3", "Sonic 3", "M", "",                      # 3: Add movie to Future
+            "3", "Classroom Of The Elite", "W", "3", "",  # 3: Add series to Future
+            "1", "F0002", "",                             # 1: Start watching COTE
+            "5", "1", "",                                 # 5 -> 1: View watching list
+            "5", "2", "0", "Kiyotaka, Suzune", "",        # 5 -> 2: Finish watching + chars
+            "4", "W0001", "4", "",                        # 4: Add S04 from watched
+            "7", "Your Name", "M", "",                    # 7: Add anime directly to Watched
+            "2", "",                                      # 2: Show future list
+            "6", "",                                      # 6: Show watched list
+            "8", "",                                      # 8: Show favorite chars
+            "q",                                          # Exit
         ])
         out = io.StringIO()
         with mock.patch("builtins.input", side_effect=lambda _="": next(inputs)), redirect_stdout(out):
@@ -268,15 +330,70 @@ class MyAnimeCLITests(unittest.TestCase):
         self.assertIn("Never Forget Your Favorite Anime..!", text)
         self.assertIn("Got it..! Classroom Of The Elite [S01-S03] added to Watching List.", text)
         self.assertIn("W0001. Classroom Of The Elite [Web Series] [S01-S03]", text)
+        self.assertIn("W0002. Your Name [Movie]", text)
         self.assertIn("F0002. Classroom Of The Elite [Web Series] [S04]", text)
         self.assertIn("0001. Kiyotaka From Classroom Of The Elite", text)
         self.assertIn("0002. Suzune From Classroom Of The Elite", text)
-        self.assertIn("Coming Soon...", text)
 
         saved = json.loads((Path(self._tmp.name) / "myanime_data.json").read_text(encoding="utf-8"))
         self.assertEqual(len(saved["characters"]), 2)
-        self.assertEqual(len(saved["watched"]), 1)
+        self.assertEqual(len(saved["watched"]), 2)
         self.assertEqual(len(saved["future"]), 2)
+
+    def test_more_menu_export_import_temp_view_delete(self) -> None:
+        # Prepare an external backup JSON file
+        external = Path(self._tmp.name) / "backup.json"
+        external.write_text(
+            json.dumps({
+                "version": 1,
+                "future": [{"code": "F0001", "name": "Demon Slayer", "type": "Web Series", "seasons": [1, 2]}],
+                "watching": [{"name": "Frieren", "type": "Web Series", "seasons": [1]}],
+                "watched": [{"code": "W0001", "name": "Spirited Away", "type": "Movie", "seasons": []}],
+                "characters": [],
+            }),
+            encoding="utf-8",
+        )
+        # Seed original data
+        storage.add_future_anime("Original Anime", "M")
+
+        inputs = iter([
+            "9", "1", "",                                  # Export
+            "9", "3", str(external), "1", "2", "3", "4", "",  # Temp view mode + exit
+            "9", "2", str(external), "n", "",              # Import -> decline replace
+            "9", "2", str(external), "y", "",              # Import -> confirm replace
+            "9", "4", "n", "",                             # Delete -> cancel on 1st prompt
+            "9", "4", "y", "n", "",                        # Delete -> cancel on 2nd prompt
+            "9", "4", "y", "yes", "",                      # Delete -> confirm both
+            "q",
+        ])
+        prompts: list[str] = []
+
+        def fake_input(prompt: str = "") -> str:
+            prompts.append(prompt)
+            return next(inputs)
+
+        out = io.StringIO()
+        with mock.patch("myanime.storage.is_termux", return_value=False), mock.patch(
+            "builtins.input", side_effect=fake_input
+        ), redirect_stdout(out):
+            rc = cli.run_interactive()
+        self.assertEqual(rc, 0)
+        text = out.getvalue()
+        joined_prompts = "\n".join(prompts)
+        self.assertIn("Data exported successfully!", text)
+        self.assertIn("Temporary Data Imported. Exit to get Original Data..!", text)
+        self.assertIn("F0001. Demon Slayer [Web Series] [S01-S02]", text)
+        self.assertIn("0. Frieren [Web Series] [S01]", text)
+        self.assertIn("W0001. Spirited Away [Movie]", text)
+        self.assertIn("Existing Data Found! Do you Wanna Replace?(Y/N):", joined_prompts)
+        self.assertIn("Are You Sure..!?(Y/N):", joined_prompts)
+        self.assertIn("Are You Seriously Sure..!?(yes/n):", joined_prompts)
+        self.assertIn("All MyAnime data has been deleted.", text)
+
+        # Temp file removed and main data file deleted
+        self.assertFalse((Path(self._tmp.name) / "tmp_data_myanime.json").exists())
+        self.assertFalse((Path(self._tmp.name) / "myanime_data.json").exists())
+        self.assertTrue((Path(self._tmp.name) / "Downloads" / "MyAnime_Data_Export.json").exists())
 
 
 if __name__ == "__main__":

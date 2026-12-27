@@ -1,3 +1,3 @@
 """MyAnime - Never Forget Your Favorite Anime..!"""
 
-__version__ = "1.0.1"
+__version__ = "1.5.0"

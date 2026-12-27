@@ -22,11 +22,18 @@ from myanime.storage import (
     MyAnimeError,
     add_existing_season,
     add_future_anime,
+    add_watched_anime,
+    create_temp_view_file,
+    delete_all_data,
+    export_data,
     finish_watching,
     format_anime_line,
     format_seasons,
     get_data_path,
+    get_temp_view_path,
+    import_data,
     load_data,
+    load_valid_external_data,
     normalize_anime_type,
     stop_watching_movie,
     stop_watching_series,
@@ -217,25 +224,33 @@ def _handle_add_existing_output(entry: dict, season: int, action: str) -> None:
         print(f"{GREEN}New season added to Future List:{RESET} {line}")
 
 
-def _option_1_add_future() -> None:
+def _prompt_anime_details() -> Optional[tuple[str, str, Optional[int]]]:
     name = _prompt("Anime Name: ")
     if not name:
         print(f"{RED}Anime name cannot be empty.{RESET}")
-        return
+        return None
 
     raw_type = _prompt("Anime Type[M for Movies & W for Web-Series]: ")
     try:
         anime_type = normalize_anime_type(raw_type)
     except MyAnimeError as exc:
         print(f"{RED}{exc}{RESET}")
-        return
+        return None
 
     total_seasons: Optional[int] = None
     if anime_type == TYPE_SERIES:
         total_seasons = _prompt_int("Total Seasons: ")
         if total_seasons is None:
-            return
+            return None
 
+    return name, anime_type, total_seasons
+
+
+def _option_add_future() -> None:
+    details = _prompt_anime_details()
+    if details is None:
+        return
+    name, anime_type, total_seasons = details
     entry = add_future_anime(name, anime_type, total_seasons)
     print(
         f"\n{GREEN}Saved to Future Anime List!{RESET}\n"
@@ -243,7 +258,19 @@ def _option_1_add_future() -> None:
     )
 
 
-def _option_2_add_existing() -> None:
+def _option_add_watched() -> None:
+    details = _prompt_anime_details()
+    if details is None:
+        return
+    name, anime_type, total_seasons = details
+    entry = add_watched_anime(name, anime_type, total_seasons)
+    print(
+        f"\n{GREEN}Saved to Watched Anime List!{RESET}\n"
+        f"  {format_anime_line(entry, prefix=entry['code'] + '. ')}"
+    )
+
+
+def _option_add_existing() -> None:
     code = _prompt("Anime Code: ")
     season = _prompt_int("New Season Number: ")
     if season is None:
@@ -254,7 +281,7 @@ def _option_2_add_existing() -> None:
     _handle_add_existing_output(entry, season, action)
 
 
-def _option_3_start_watching() -> None:
+def _option_start_watching() -> None:
     data = load_data()
     if len(data["watching"]) >= MAX_WATCHING:
         print(f"{YELLOW}Broo... First Finish the currently watching Animes..!{RESET}")
@@ -267,7 +294,7 @@ def _option_3_start_watching() -> None:
     print(f"{GREEN}Got it..! {entry['name']}{seasons_part} added to Watching List.{RESET}")
 
 
-def _option_4_watching_menu() -> None:
+def _option_watching_menu() -> None:
     print("Choose Option[1-3]:")
     print("1. View Watching List")
     print("2. Finished Watching an Anime")
@@ -362,22 +389,123 @@ def _option_4_watching_menu() -> None:
     print(f"{RED}Please choose a valid option [1-3].{RESET}")
 
 
+def _more_export_data() -> None:
+    exported_path = export_data()
+    print(f"{GREEN}Data exported successfully!{RESET}\n  {exported_path}")
+
+
+def _more_import_data() -> None:
+    raw_path = _prompt("Paste the file Location: ")
+    imported = load_valid_external_data(raw_path)
+
+    target = get_data_path()
+    if target.exists():
+        answer = _prompt("Existing Data Found! Do you Wanna Replace?(Y/N): ")
+        if answer.lower() == "y":
+            import_data(imported, target)
+            print(f"{GREEN}Data imported successfully!{RESET}\n  {target}")
+        else:
+            print("Cancelled. Returning to main menu.")
+        return
+
+    import_data(imported, target)
+    print(f"{GREEN}Data imported successfully!{RESET}\n  {target}")
+
+
+def _more_view_data_file() -> None:
+    raw_path = _prompt("Path To File You Wanna View: ")
+    imported = load_valid_external_data(raw_path)
+    tmp_path = create_temp_view_file(imported, get_temp_view_path())
+    print(f"\n{YELLOW}Temporary Data Imported. Exit to get Original Data..!{RESET}")
+
+    try:
+        while True:
+            print("\n1. View Future Anime List")
+            print("2. View Currently Watching")
+            print("3. View Watched Anime List")
+            print("4. Exit Temp View Mode")
+            sub_choice = _prompt("\nChoose Option[1-4]: ")
+            print()
+
+            if sub_choice == "1":
+                print_future_list(path=tmp_path)
+            elif sub_choice == "2":
+                print_watching_list(path=tmp_path)
+            elif sub_choice == "3":
+                print_watched_list(path=tmp_path)
+            elif sub_choice == "4":
+                print("Exited Temp View Mode. Original data restored.")
+                return
+            else:
+                print(f"{RED}Please choose a valid option [1-4].{RESET}")
+    except (EOFError, KeyboardInterrupt):
+        print("\nExited Temp View Mode. Original data restored.")
+    finally:
+        if tmp_path.exists():
+            try:
+                tmp_path.unlink()
+            except OSError:
+                pass
+
+
+def _more_delete_all_data() -> None:
+    first = _prompt("Are You Sure..!?(Y/N): ")
+    if first.lower() == "n":
+        print("Cancelled.")
+        return
+    if first.lower() != "y":
+        print("Cancelled.")
+        return
+
+    second = _prompt("Are You Seriously Sure..!?(yes/n): ")
+    if second.lower() == "yes":
+        deleted = delete_all_data()
+        if deleted:
+            print(f"{GREEN}All MyAnime data has been deleted.{RESET}")
+        else:
+            print("No saved data found to delete.")
+        return
+
+    print("Cancelled.")
+
+
+def _option_more_menu() -> None:
+    print("1. Export your DATA")
+    print("2. Import your DATA")
+    print("3. View Data file")
+    print("4. Delete All DATA..!")
+    choice = _prompt("\nChoose Option[1-4]: ")
+    print()
+
+    if choice == "1":
+        _more_export_data()
+    elif choice == "2":
+        _more_import_data()
+    elif choice == "3":
+        _more_view_data_file()
+    elif choice == "4":
+        _more_delete_all_data()
+    else:
+        print(f"{RED}Please choose a valid option [1-4].{RESET}")
+
+
 def run_interactive() -> int:
     while True:
         print_banner()
-        print("1. Add an Anime to Future List")
-        print("2. Add an Existing Anime's new Season to Future List")
-        print("3. Start watching an Anime")
-        print("4. Currently Watching")
-        print("5. Future Anime List")
+        print("1. Start watching an Anime")
+        print("2. Future Anime List")
+        print("3. Add an Anime to Future List")
+        print("4. Add an Existing Anime's new Season to Future List")
+        print("5. Currently Watching")
         print("6. Watched Anime List")
-        print("7. Show Favorite Characters")
-        print("8. More")
+        print("7. Add an Anime to Watched List")
+        print("8. Show Favorite Characters")
+        print("9. More")
         print(f"{DIM}(Type 'q' to exit){RESET}")
         print()
 
         try:
-            choice = _prompt("Select an option[1-8]: ")
+            choice = _prompt("Select an option[1-9]: ")
         except (EOFError, KeyboardInterrupt):
             print("\nBye!")
             return 0
@@ -389,23 +517,25 @@ def run_interactive() -> int:
         print()
         try:
             if choice == "1":
-                _option_1_add_future()
+                _option_start_watching()
             elif choice == "2":
-                _option_2_add_existing()
-            elif choice == "3":
-                _option_3_start_watching()
-            elif choice == "4":
-                _option_4_watching_menu()
-            elif choice == "5":
                 print_future_list()
+            elif choice == "3":
+                _option_add_future()
+            elif choice == "4":
+                _option_add_existing()
+            elif choice == "5":
+                _option_watching_menu()
             elif choice == "6":
                 print_watched_list()
             elif choice == "7":
-                print_characters_list()
+                _option_add_watched()
             elif choice == "8":
-                print("Coming Soon...")
+                print_characters_list()
+            elif choice == "9":
+                _option_more_menu()
             else:
-                print(f"{RED}Please select a valid option [1-8].{RESET}")
+                print(f"{RED}Please select a valid option [1-9].{RESET}")
         except MyAnimeError as exc:
             print(f"{RED}{exc}{RESET}")
         except (EOFError, KeyboardInterrupt):
