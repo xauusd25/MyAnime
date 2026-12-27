@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "myanime"
+dynamic = ["version"]
+description = "A terminal tool to save and track anime you are watching, watched, want to watch, and your favorite characters"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.8"
+authors = [{ name = "xauusd25" }]
+keywords = ["anime", "tracker", "watchlist", "cli", "terminal", "termux"]
+classifiers = [
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Environment :: Console",
+    "Operating System :: OS Independent",
+]
+
+[project.urls]
+Homepage = "https://github.com/xauusd25/MyAnime"
+Issues = "https://github.com/xauusd25/MyAnime/issues"
+
+[project.scripts]
+myanime = "myanime.cli:main"
+
+[tool.setuptools]
+packages = ["myanime"]
+
+[tool.setuptools.dynamic]
+version = { attr = "myanime.__version__" }
