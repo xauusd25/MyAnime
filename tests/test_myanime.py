@@ -64,11 +64,11 @@ class MyAnimeStorageTests(unittest.TestCase):
 
         entry, action = storage.add_existing_season("W0001", 4)
         self.assertEqual(action, "added_future_from_watched")
-        self.assertEqual(entry["code"], "F0002")
+        self.assertEqual(entry["code"], "F0001")
         self.assertEqual(entry["seasons"], [4])
         self.assertEqual(
             storage.format_anime_line(entry, prefix=f"{entry['code']}. "),
-            "F0002. Classroom Of The Elite [Web Series] [S04]",
+            "F0001. Classroom Of The Elite [Web Series] [S04]",
         )
 
     def test_add_existing_invalid_code(self) -> None:
@@ -83,16 +83,58 @@ class MyAnimeStorageTests(unittest.TestCase):
         self.assertEqual(str(ctx.exception), "Please choose a valid code..!")
 
         # Add 11 anime, watch 10 (indices 0-9), 11th must hit limit message
+        # As F0001 is removed, remaining entries shift down into F0001.
         for i in range(1, 12):
             storage.add_future_anime(f"Anime {i}", "M")
-        for i in range(1, 11):
-            storage.start_watching(f"F{i:04d}")
+        for _ in range(10):
+            storage.start_watching("F0001")
 
         with self.assertRaises(storage.MyAnimeError) as ctx:
-            storage.start_watching("F0011")
+            storage.start_watching("F0001")
         self.assertEqual(
             str(ctx.exception), "Broo... First Finish the currently watching Animes..!"
         )
+
+    def test_future_codes_reindex_when_slots_open(self) -> None:
+        storage.add_future_anime("Anime One", "M")
+        storage.add_future_anime("Anime Two", "M")
+        storage.add_future_anime("Anime Three", "W", 2)
+        storage.add_future_anime("Anime Four", "W", 4)
+
+        # Move F0001 and F0002 out (into watching -> watched)
+        storage.start_watching("F0001")
+        storage.finish_watching(0, "n")
+        storage.start_watching("F0001")
+        storage.finish_watching(0, "n")
+
+        data = storage.load_data()
+        self.assertEqual(
+            [(item["code"], item["name"]) for item in data["future"]],
+            [("F0001", "Anime Three"), ("F0002", "Anime Four")],
+        )
+        self.assertEqual(data["next_future_id"], 3)
+
+        # Adding a new anime fills F0003 instead of F0005
+        added = storage.add_future_anime("Anime Five", "M")
+        self.assertEqual(added["code"], "F0003")
+
+        # Existing file with a gap (F0003 only) auto-compacts to F0001
+        self.data_path.write_text(
+            json.dumps({
+                "version": 1,
+                "next_future_id": 4,
+                "next_watched_id": 1,
+                "next_character_id": 1,
+                "future": [{"code": "F0003", "name": "ClassRoom Of The Elite", "type": "Web Series", "seasons": [1, 2, 3, 4]}],
+                "watching": [],
+                "watched": [],
+                "characters": [],
+            }),
+            encoding="utf-8",
+        )
+        compacted = storage.load_data()
+        self.assertEqual(compacted["future"][0]["code"], "F0001")
+        self.assertEqual(compacted["next_future_id"], 2)
 
     def test_finish_watching_saves_characters_and_merges_seasons(self) -> None:
         storage.add_future_anime("Tower Of God", "W", 1)
@@ -106,7 +148,7 @@ class MyAnimeStorageTests(unittest.TestCase):
 
         # Queue season 2 from watched, watch it, finish with 'n'
         storage.add_existing_season("W0001", 2)
-        storage.start_watching("F0002")
+        storage.start_watching("F0001")
         watched2, chars2, merged2 = storage.finish_watching(0, "n")
         self.assertTrue(merged2)
         self.assertEqual(watched2["code"], "W0001")
@@ -226,7 +268,7 @@ class MyAnimeCLITests(unittest.TestCase):
         self.assertIn("Never Forget Your Favorite Anime..!", text)
         self.assertIn("Got it..! Classroom Of The Elite [S01-S03] added to Watching List.", text)
         self.assertIn("W0001. Classroom Of The Elite [Web Series] [S01-S03]", text)
-        self.assertIn("F0003. Classroom Of The Elite [Web Series] [S04]", text)
+        self.assertIn("F0002. Classroom Of The Elite [Web Series] [S04]", text)
         self.assertIn("0001. Kiyotaka From Classroom Of The Elite", text)
         self.assertIn("0002. Suzune From Classroom Of The Elite", text)
         self.assertIn("Coming Soon...", text)

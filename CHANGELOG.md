@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.1 - 2026-12-27
+
+- **Bug Fixes:** Automatically reindex Future Anime List codes (`F0001`, `F0002`, ...) when slots become empty — e.g. after `F0001` and `F0002` move out of the Future List, `F0003` shifts to `F0001` and `F0004` shifts to `F0002`.
+- Existing data files with gaps in `Fxxxx` codes are automatically compacted on load and save.
+
 ## 1.0.0 - 2026-12-27
 
 - Initial release of **MyAnime** (`myanime`).

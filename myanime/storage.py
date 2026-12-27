@@ -61,6 +61,31 @@ def _next_unused_id(items: list[dict[str, Any]], key: str, prefix: str, start: i
     return candidate
 
 
+def _future_sort_key(item: dict[str, Any]) -> tuple[int, str]:
+    code = str(item.get("code", ""))
+    if code.startswith("F") and code[1:].isdigit():
+        return (int(code[1:]), code)
+    return (10**9, code)
+
+
+def _reindex_future(data: dict[str, Any]) -> bool:
+    """Keep Future List codes compact and sequential (F0001, F0002, ...)."""
+    items = [item for item in data.get("future", []) if isinstance(item, dict)]
+    items.sort(key=_future_sort_key)
+    changed = len(items) != len(data.get("future", []))
+    for idx, item in enumerate(items, start=1):
+        new_code = f"F{idx:04d}"
+        if item.get("code") != new_code:
+            item["code"] = new_code
+            changed = True
+    data["future"] = items
+    expected_next = len(items) + 1
+    if data.get("next_future_id") != expected_next:
+        data["next_future_id"] = expected_next
+        changed = True
+    return changed
+
+
 def _ensure_schema(raw: Any) -> dict[str, Any]:
     if not isinstance(raw, dict):
         raise MyAnimeError("Data file format is invalid (expected a JSON object).")
@@ -79,9 +104,7 @@ def _ensure_schema(raw: Any) -> dict[str, Any]:
             if isinstance(item, dict):
                 item["seasons"] = _normalize_seasons(item.get("seasons", []))
 
-    data["next_future_id"] = _next_unused_id(
-        data["future"], "code", "F", raw.get("next_future_id", 1)
-    )
+    _reindex_future(data)
     data["next_watched_id"] = _next_unused_id(
         data["watched"], "code", "W", raw.get("next_watched_id", 1)
     )
@@ -110,6 +133,7 @@ def load_data(path: Optional[Path] = None) -> dict[str, Any]:
 
 
 def save_data(data: dict[str, Any], path: Optional[Path] = None) -> Path:
+    _reindex_future(data)
     target = path or get_data_path()
     target.parent.mkdir(parents=True, exist_ok=True)
     payload = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
@@ -365,6 +389,7 @@ def start_watching(raw_code: str, path: Optional[Path] = None) -> dict[str, Any]
         raise MyAnimeError(f"Code {code} was not found in your Future List.")
 
     future_entry = data["future"].pop(idx)
+    _reindex_future(data)
     watching_entry = {
         "name": future_entry["name"],
         "type": future_entry["type"],
