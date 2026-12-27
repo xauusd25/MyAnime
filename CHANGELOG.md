@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.1 - 2026-12-27
+
+- Renamed main menu option **8** to **Favorite Characters List**.
+- Added **1. Remove Something From List** inside **9. More** (delete by code: `Fxxxx` for Future List, `Wxxxx` for Watched List, or numeric code like `0002` for Favorite Characters List; remaining codes stay sequentially compacted).
+- Added **4. View Favorite Characters** inside Temp View Mode (`5. Exit Temp View Mode` to exit).
+
 ## 1.5.0 - 2026-12-27
 
 - Rearranged main menu (`1-9`) with new **7. Add an Anime to Watched List** (same Movie / Web Series flow as adding to Future List).

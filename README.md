@@ -66,7 +66,7 @@ The screen clears, displays the classic `MYANIME` logo with `Never Forget Your F
 5. Currently Watching
 6. Watched Anime List
 7. Add an Anime to Watched List
-8. Show Favorite Characters
+8. Favorite Characters List
 9. More
 ```
 
@@ -146,10 +146,11 @@ Favorite Characters (menu option `8`):
 
 ## How Option 9 Works (More)
 
-- **1. Export your DATA** — saves `MyAnime_Data_Export.json` to `~/Downloads/` (on Termux, checks `termux-setup-storage` and saves to `/data/data/com.termux/files/home/storage/downloads/MyAnime_Data_Export.json`).
-- **2. Import your DATA** — imports any valid `.json` file (asks before replacing an existing `myanime_data.json`).
-- **3. View Data file** — opens any valid `.json` file in temporary view mode (`~/tmp_data_myanime.json`) and deletes the temporary file automatically when you exit.
-- **4. Delete All DATA..!** — double-confirmation flow (`Y/N`, then `yes/n`) to wipe all saved data.
+- **1. Remove Something From List** — enter a code to remove it: `Fxxxx` (Future List), `Wxxxx` (Watched List), or a numeric code like `0002` (Favorite Characters List). Remaining codes stay sequentially compacted.
+- **2. Export your DATA** — saves `MyAnime_Data_Export.json` to `~/Downloads/` (on Termux, checks `termux-setup-storage` and saves to `/data/data/com.termux/files/home/storage/downloads/MyAnime_Data_Export.json`).
+- **3. Import your DATA** — imports any valid `.json` file (asks before replacing an existing `myanime_data.json`).
+- **4. View Data file** — opens any valid `.json` file in temporary view mode (`~/tmp_data_myanime.json`) with Future, Watching, Watched, and Favorite Characters views, and deletes the temporary file automatically when you exit.
+- **5. Delete All DATA..!** — double-confirmation flow (`Y/N`, then `yes/n`) to wipe all saved data.
 
 ---
 

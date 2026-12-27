@@ -241,6 +241,44 @@ class MyAnimeStorageTests(unittest.TestCase):
         parsed = storage.load_valid_external_data(f'"{good_json}"')
         self.assertEqual(parsed["future"][0]["code"], "F0001")
 
+    def test_remove_by_code_future_watched_and_character(self) -> None:
+        storage.add_future_anime("Anime A", "M")
+        storage.add_future_anime("Anime B", "M")
+        storage.add_watched_anime("Watched A", "M")
+        storage.add_watched_anime("Watched B", "M")
+        storage.start_watching("F0001")
+        storage.finish_watching(0, "Gojo, Levi, Naruto")
+
+        # Remove Future entry (reindexes remaining F0002 -> F0001? Only F0001 left now)
+        storage.add_future_anime("Anime C", "M")
+        sec, removed_f = storage.remove_by_code("F0001")
+        self.assertEqual(sec, "future")
+        self.assertEqual(removed_f["name"], "Anime B")
+        self.assertEqual(storage.load_data()["future"][0]["code"], "F0001")
+
+        # Remove Watched entry (reindexes Wxxxx)
+        sec, removed_w = storage.remove_by_code("w0002")
+        self.assertEqual(sec, "watched")
+        self.assertEqual(removed_w["name"], "Watched B")
+        self.assertEqual(
+            [item["code"] for item in storage.load_data()["watched"]],
+            ["W0001", "W0002"],
+        )
+
+        # Remove Character entry by numeric code (reindexes 0001, 0002)
+        sec, removed_c = storage.remove_by_code("0002")
+        self.assertEqual(sec, "characters")
+        self.assertEqual(removed_c["name"], "Levi")
+        self.assertEqual(
+            [(c["code"], c["name"]) for c in storage.load_data()["characters"]],
+            [("0001", "Gojo"), ("0002", "Naruto")],
+        )
+
+        # Invalid code rejected
+        with self.assertRaises(storage.MyAnimeError) as ctx:
+            storage.remove_by_code("X0001")
+        self.assertEqual(str(ctx.exception), "Please choose a valid code..!")
+
 
 class MyAnimeCLITests(unittest.TestCase):
     def setUp(self) -> None:
@@ -349,21 +387,23 @@ class MyAnimeCLITests(unittest.TestCase):
                 "future": [{"code": "F0001", "name": "Demon Slayer", "type": "Web Series", "seasons": [1, 2]}],
                 "watching": [{"name": "Frieren", "type": "Web Series", "seasons": [1]}],
                 "watched": [{"code": "W0001", "name": "Spirited Away", "type": "Movie", "seasons": []}],
-                "characters": [],
+                "characters": [{"code": "0001", "name": "Tanjiro", "anime": "Demon Slayer"}],
             }),
             encoding="utf-8",
         )
         # Seed original data
         storage.add_future_anime("Original Anime", "M")
+        storage.add_future_anime("Second Anime", "M")
 
         inputs = iter([
-            "9", "1", "",                                  # Export
-            "9", "3", str(external), "1", "2", "3", "4", "",  # Temp view mode + exit
-            "9", "2", str(external), "n", "",              # Import -> decline replace
-            "9", "2", str(external), "y", "",              # Import -> confirm replace
-            "9", "4", "n", "",                             # Delete -> cancel on 1st prompt
-            "9", "4", "y", "n", "",                        # Delete -> cancel on 2nd prompt
-            "9", "4", "y", "yes", "",                      # Delete -> confirm both
+            "9", "1", "F0002", "",                               # Remove F0002 from Future
+            "9", "2", "",                                        # Export
+            "9", "4", str(external), "1", "2", "3", "4", "5", "",  # Temp view mode + chars + exit
+            "9", "3", str(external), "n", "",                    # Import -> decline replace
+            "9", "3", str(external), "y", "",                    # Import -> confirm replace
+            "9", "5", "n", "",                                   # Delete -> cancel on 1st prompt
+            "9", "5", "y", "n", "",                              # Delete -> cancel on 2nd prompt
+            "9", "5", "y", "yes", "",                            # Delete -> confirm both
             "q",
         ])
         prompts: list[str] = []
@@ -380,11 +420,16 @@ class MyAnimeCLITests(unittest.TestCase):
         self.assertEqual(rc, 0)
         text = out.getvalue()
         joined_prompts = "\n".join(prompts)
+        self.assertIn("8. Favorite Characters List", text)
+        self.assertIn("Removed from Future Anime List:", text)
+        self.assertIn("F0002. Second Anime [Movie]", text)
         self.assertIn("Data exported successfully!", text)
         self.assertIn("Temporary Data Imported. Exit to get Original Data..!", text)
         self.assertIn("F0001. Demon Slayer [Web Series] [S01-S02]", text)
         self.assertIn("0. Frieren [Web Series] [S01]", text)
         self.assertIn("W0001. Spirited Away [Movie]", text)
+        self.assertIn("0001. Tanjiro From Demon Slayer", text)
+        self.assertIn("Code:", joined_prompts)
         self.assertIn("Existing Data Found! Do you Wanna Replace?(Y/N):", joined_prompts)
         self.assertIn("Are You Sure..!?(Y/N):", joined_prompts)
         self.assertIn("Are You Seriously Sure..!?(yes/n):", joined_prompts)

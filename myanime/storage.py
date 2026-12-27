@@ -618,9 +618,71 @@ def create_temp_view_file(
     return save_data(imported_data, target)
 
 
+def _reindex_watched(data: dict[str, Any]) -> None:
+    """Keep Watched List codes compact and sequential (W0001, W0002, ...)."""
+    items = [item for item in data.get("watched", []) if isinstance(item, dict)]
+    for idx, item in enumerate(items, start=1):
+        item["code"] = f"W{idx:04d}"
+    data["watched"] = items
+    data["next_watched_id"] = len(items) + 1
+
+
+def _reindex_characters(data: dict[str, Any]) -> None:
+    """Keep Favorite Characters codes compact and sequential (0001, 0002, ...)."""
+    items = [item for item in data.get("characters", []) if isinstance(item, dict)]
+    for idx, item in enumerate(items, start=1):
+        item["code"] = f"{idx:04d}"
+    data["characters"] = items
+    data["next_character_id"] = len(items) + 1
+
+
 def delete_all_data(path: Optional[Path] = None) -> bool:
     target = path or get_data_path()
     if target.exists():
         target.unlink()
         return True
     return False
+
+
+def remove_by_code(
+    raw_code: str, path: Optional[Path] = None
+) -> tuple[str, dict[str, Any]]:
+    """Remove an entry by code from Future (Fxxxx), Watched (Wxxxx), or Characters (0001)."""
+    code = normalize_code(raw_code)
+    if not code:
+        raise MyAnimeError("Please choose a valid code..!")
+
+    data = load_data(path)
+
+    if FUTURE_CODE_RE.match(code):
+        idx = next((i for i, item in enumerate(data["future"]) if item.get("code") == code), None)
+        if idx is None:
+            raise MyAnimeError(f"Code {code} was not found in your Future List.")
+        removed = data["future"].pop(idx)
+        _reindex_future(data)
+        save_data(data, path)
+        return "future", removed
+
+    if re.match(r"^W\d{4}$", code):
+        idx = next((i for i, item in enumerate(data["watched"]) if item.get("code") == code), None)
+        if idx is None:
+            raise MyAnimeError(f"Code {code} was not found in your Watched List.")
+        removed = data["watched"].pop(idx)
+        _reindex_watched(data)
+        save_data(data, path)
+        return "watched", removed
+
+    if code.isdigit():
+        char_code = f"{int(code):04d}"
+        idx = next(
+            (i for i, item in enumerate(data["characters"]) if str(item.get("code", "")).zfill(4) == char_code),
+            None,
+        )
+        if idx is None:
+            raise MyAnimeError(f"Code {char_code} was not found in your Favorite Characters List.")
+        removed = data["characters"].pop(idx)
+        _reindex_characters(data)
+        save_data(data, path)
+        return "characters", removed
+
+    raise MyAnimeError("Please choose a valid code..!")

@@ -35,6 +35,7 @@ from myanime.storage import (
     load_data,
     load_valid_external_data,
     normalize_anime_type,
+    remove_by_code,
     stop_watching_movie,
     stop_watching_series,
     start_watching,
@@ -389,6 +390,26 @@ def _option_watching_menu() -> None:
     print(f"{RED}Please choose a valid option [1-3].{RESET}")
 
 
+def _more_remove_by_code() -> None:
+    raw_code = _prompt("Code: ")
+    section, removed = remove_by_code(raw_code)
+    if section == "future":
+        print(
+            f"{GREEN}Removed from Future Anime List:{RESET}\n"
+            f"  {format_anime_line(removed, prefix=removed['code'] + '. ')}"
+        )
+    elif section == "watched":
+        print(
+            f"{GREEN}Removed from Watched Anime List:{RESET}\n"
+            f"  {format_anime_line(removed, prefix=removed['code'] + '. ')}"
+        )
+    else:
+        print(
+            f"{GREEN}Removed from Favorite Characters List:{RESET}\n"
+            f"  {removed['code']}. {removed['name']} From {removed['anime']}"
+        )
+
+
 def _more_export_data() -> None:
     exported_path = export_data()
     print(f"{GREEN}Data exported successfully!{RESET}\n  {exported_path}")
@@ -423,8 +444,9 @@ def _more_view_data_file() -> None:
             print("\n1. View Future Anime List")
             print("2. View Currently Watching")
             print("3. View Watched Anime List")
-            print("4. Exit Temp View Mode")
-            sub_choice = _prompt("\nChoose Option[1-4]: ")
+            print("4. View Favorite Characters")
+            print("5. Exit Temp View Mode")
+            sub_choice = _prompt("\nChoose Option[1-5]: ")
             print()
 
             if sub_choice == "1":
@@ -434,10 +456,12 @@ def _more_view_data_file() -> None:
             elif sub_choice == "3":
                 print_watched_list(path=tmp_path)
             elif sub_choice == "4":
+                print_characters_list(path=tmp_path)
+            elif sub_choice == "5":
                 print("Exited Temp View Mode. Original data restored.")
                 return
             else:
-                print(f"{RED}Please choose a valid option [1-4].{RESET}")
+                print(f"{RED}Please choose a valid option [1-5].{RESET}")
     except (EOFError, KeyboardInterrupt):
         print("\nExited Temp View Mode. Original data restored.")
     finally:
@@ -470,23 +494,26 @@ def _more_delete_all_data() -> None:
 
 
 def _option_more_menu() -> None:
-    print("1. Export your DATA")
-    print("2. Import your DATA")
-    print("3. View Data file")
-    print("4. Delete All DATA..!")
-    choice = _prompt("\nChoose Option[1-4]: ")
+    print("1. Remove Something From List")
+    print("2. Export your DATA")
+    print("3. Import your DATA")
+    print("4. View Data file")
+    print("5. Delete All DATA..!")
+    choice = _prompt("\nChoose Option[1-5]: ")
     print()
 
     if choice == "1":
-        _more_export_data()
+        _more_remove_by_code()
     elif choice == "2":
-        _more_import_data()
+        _more_export_data()
     elif choice == "3":
-        _more_view_data_file()
+        _more_import_data()
     elif choice == "4":
+        _more_view_data_file()
+    elif choice == "5":
         _more_delete_all_data()
     else:
-        print(f"{RED}Please choose a valid option [1-4].{RESET}")
+        print(f"{RED}Please choose a valid option [1-5].{RESET}")
 
 
 def run_interactive() -> int:
@@ -499,7 +526,7 @@ def run_interactive() -> int:
         print("5. Currently Watching")
         print("6. Watched Anime List")
         print("7. Add an Anime to Watched List")
-        print("8. Show Favorite Characters")
+        print("8. Favorite Characters List")
         print("9. More")
         print(f"{DIM}(Type 'q' to exit){RESET}")
         print()
